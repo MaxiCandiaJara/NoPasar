@@ -88,6 +88,28 @@ create policy "Auth full access solicitudes"
 
 -- ============================================
 -- Storage bucket for territory images
--- Create manually in Supabase Dashboard:
---   Storage → New Bucket → "territory-images" (public)
 -- ============================================
+
+-- Create the bucket if it doesn't exist
+insert into storage.buckets (id, name, public)
+values ('territory-images', 'territory-images', true)
+on conflict (id) do nothing;
+
+-- Storage RLS Policies
+-- Allow public read access to the bucket
+create policy "Public Access"
+  on storage.objects for select
+  using ( bucket_id = 'territory-images' );
+
+-- Allow authenticated users to upload/modify/delete images
+create policy "Auth Upload"
+  on storage.objects for insert
+  with check ( bucket_id = 'territory-images' and auth.role() = 'authenticated' );
+
+create policy "Auth Update"
+  on storage.objects for update
+  using ( bucket_id = 'territory-images' and auth.role() = 'authenticated' );
+
+create policy "Auth Delete"
+  on storage.objects for delete
+  using ( bucket_id = 'territory-images' and auth.role() = 'authenticated' );
