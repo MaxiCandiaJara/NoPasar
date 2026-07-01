@@ -1,8 +1,9 @@
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 export default function PublicLayout() {
   const location = useLocation();
   const isHome = location.pathname === '/';
+  const navigate = useNavigate();
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -48,7 +49,14 @@ export default function PublicLayout() {
       <footer className="border-t border-white/5 py-8 mt-auto">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <p className="text-xs text-slate-600 m-0">
-            TerritoryApp © {new Date().getFullYear()} — Gestión de territorios de la congregación
+            <span
+              onDoubleClick={() => navigate('/admin/login')}
+              style={{ cursor: 'text' }}
+              title=""
+            >
+              TerritoryApp
+            </span>
+            {' '}© {new Date().getFullYear()} — Gestión de territorios de la congregación
           </p>
         </div>
       </footer>

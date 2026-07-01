@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/Toast';
+import { useAuth } from '../../hooks/useAuth';
 import { jsPDF } from 'jspdf';
 
 export default function NoPasarCRUD() {
   const toast = useToast();
+  const { user } = useAuth();
   const [entries, setEntries] = useState([]);
   const [territories, setTerritories] = useState([]);
   const [allStreets, setAllStreets] = useState([]);
@@ -325,6 +327,11 @@ export default function NoPasarCRUD() {
     setForm({ street_id: '', numero: '' });
   };
 
+  const getStreetName = (streetId) => {
+    const street = allStreets.find(s => s.id === streetId);
+    return street?.nombre || '';
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.street_id || !form.numero.trim()) {
@@ -340,12 +347,49 @@ export default function NoPasarCRUD() {
       };
 
       if (editing) {
+        // Log UPDATE to audit_log
+        const oldData = {
+          street_id: editing.street_id,
+          numero: editing.numero,
+          street_name: editing.streets?.nombre || getStreetName(editing.street_id),
+        };
+        const newData = {
+          street_id: payload.street_id,
+          numero: payload.numero,
+          street_name: getStreetName(payload.street_id),
+        };
+
         const { error } = await supabase.from('no_pasar').update(payload).eq('id', editing.id);
         if (error) throw error;
+
+        await supabase.from('audit_log').insert({
+          table_name: 'no_pasar',
+          record_id: editing.id,
+          action: 'UPDATE',
+          old_data: oldData,
+          new_data: newData,
+          performed_by: user?.email || 'desconocido',
+        });
+
         toast.success('Entrada actualizada.');
       } else {
-        const { error } = await supabase.from('no_pasar').insert(payload);
+        const { data: inserted, error } = await supabase.from('no_pasar').insert(payload).select().single();
         if (error) throw error;
+
+        // Log INSERT to audit_log
+        await supabase.from('audit_log').insert({
+          table_name: 'no_pasar',
+          record_id: inserted.id,
+          action: 'INSERT',
+          old_data: null,
+          new_data: {
+            street_id: payload.street_id,
+            numero: payload.numero,
+            street_name: getStreetName(payload.street_id),
+          },
+          performed_by: user?.email || 'desconocido',
+        });
+
         toast.success('Entrada creada.');
       }
 
@@ -361,6 +405,20 @@ export default function NoPasarCRUD() {
   const handleDelete = async (entry) => {
     if (deleting === entry.id) {
       try {
+        // Log DELETE to audit_log before deleting
+        await supabase.from('audit_log').insert({
+          table_name: 'no_pasar',
+          record_id: entry.id,
+          action: 'DELETE',
+          old_data: {
+            street_id: entry.street_id,
+            numero: entry.numero,
+            street_name: entry.streets?.nombre || getStreetName(entry.street_id),
+          },
+          new_data: null,
+          performed_by: user?.email || 'desconocido',
+        });
+
         const { error } = await supabase.from('no_pasar').delete().eq('id', entry.id);
         if (error) throw error;
         toast.success('Entrada eliminada.');

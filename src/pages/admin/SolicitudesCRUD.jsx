@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/Toast';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function SolicitudesCRUD() {
   const toast = useToast();
+  const { user } = useAuth();
   const [solicitudes, setSolicitudes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterEstado, setFilterEstado] = useState('pendiente');
@@ -41,12 +43,35 @@ export default function SolicitudesCRUD() {
     try {
       if (solicitud.tipo === 'agregar') {
         // Insert into no_pasar using street_id
-        const { error: insertError } = await supabase.from('no_pasar').insert({
+        const { data: inserted, error: insertError } = await supabase.from('no_pasar').insert({
           street_id: solicitud.street_id,
           numero: solicitud.numero,
-        });
+        }).select().single();
         if (insertError) throw insertError;
+
+        // Log to audit_log
+        await supabase.from('audit_log').insert({
+          table_name: 'no_pasar',
+          record_id: inserted.id,
+          action: 'INSERT',
+          old_data: null,
+          new_data: {
+            street_id: solicitud.street_id,
+            numero: solicitud.numero,
+            street_name: solicitud.streets?.nombre || '',
+          },
+          performed_by: user?.email || 'desconocido',
+        });
       } else if (solicitud.tipo === 'eliminar') {
+        // Find the matching entry first for audit log
+        const { data: existing } = await supabase
+          .from('no_pasar')
+          .select('id')
+          .eq('street_id', solicitud.street_id)
+          .eq('numero', solicitud.numero)
+          .limit(1)
+          .single();
+
         // Delete matching entry from no_pasar
         const { error: deleteError } = await supabase
           .from('no_pasar')
@@ -54,6 +79,22 @@ export default function SolicitudesCRUD() {
           .eq('street_id', solicitud.street_id)
           .eq('numero', solicitud.numero);
         if (deleteError) throw deleteError;
+
+        // Log to audit_log
+        if (existing) {
+          await supabase.from('audit_log').insert({
+            table_name: 'no_pasar',
+            record_id: existing.id,
+            action: 'DELETE',
+            old_data: {
+              street_id: solicitud.street_id,
+              numero: solicitud.numero,
+              street_name: solicitud.streets?.nombre || '',
+            },
+            new_data: null,
+            performed_by: user?.email || 'desconocido',
+          });
+        }
       }
 
       // Update solicitud estado

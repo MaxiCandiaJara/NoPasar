@@ -46,6 +46,19 @@ create table solicitudes (
   created_at timestamptz default now()
 );
 
+-- AUDIT LOG (history of changes for undo/revert)
+create table audit_log (
+  id uuid default gen_random_uuid() primary key,
+  table_name text not null,
+  record_id uuid not null,
+  action text not null check (action in ('INSERT', 'UPDATE', 'DELETE')),
+  old_data jsonb,
+  new_data jsonb,
+  performed_by text,
+  reverted boolean default false,
+  created_at timestamptz default now()
+);
+
 -- ============================================
 -- Row Level Security (RLS)
 -- ============================================
@@ -54,6 +67,7 @@ alter table territories enable row level security;
 alter table streets enable row level security;
 alter table no_pasar enable row level security;
 alter table solicitudes enable row level security;
+alter table audit_log enable row level security;
 
 -- Public read on territories, streets, no_pasar
 create policy "Public read territories"
@@ -85,6 +99,10 @@ create policy "Auth full access no_pasar"
 
 create policy "Auth full access solicitudes"
   on solicitudes for all using (auth.role() = 'authenticated');
+
+-- Audit log: authenticated full access
+create policy "Auth full access audit_log"
+  on audit_log for all using (auth.role() = 'authenticated');
 
 -- ============================================
 -- Storage bucket for territory images

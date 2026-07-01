@@ -9,6 +9,7 @@ import TerritoryCRUD from './pages/admin/TerritoryCRUD';
 import StreetsCRUD from './pages/admin/StreetsCRUD';
 import NoPasarCRUD from './pages/admin/NoPasarCRUD';
 import SolicitudesCRUD from './pages/admin/SolicitudesCRUD';
+import HistorialPage from './pages/admin/HistorialPage';
 
 export default function App() {
   return (
@@ -31,6 +32,7 @@ export default function App() {
             <Route path="/admin/territorios" element={<TerritoryCRUD />} />
             <Route path="/admin/calles" element={<StreetsCRUD />} />
             <Route path="/admin/no-pasar" element={<NoPasarCRUD />} />
+            <Route path="/admin/historial" element={<HistorialPage />} />
           </Route>
         </Route>
 
