@@ -11,6 +11,11 @@ export default function TerritoryDetail() {
   const [showForm, setShowForm] = useState(false);
   const [expandedStreets, setExpandedStreets] = useState(new Set());
 
+  // Geolocation state
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [detectedStreet, setDetectedStreet] = useState(null); // { name, matched: bool, matchedId: string|null }
+  const [geoError, setGeoError] = useState(null);
+
   useEffect(() => {
     fetchData();
   }, [id]);
@@ -56,6 +61,80 @@ export default function TerritoryDetail() {
       else next.add(streetId);
       return next;
     });
+  };
+
+  const handleGeolocate = () => {
+    if (!navigator.geolocation) {
+      setGeoError('Tu navegador no soporta geolocalización.');
+      return;
+    }
+
+    setGeoLoading(true);
+    setGeoError(null);
+    setDetectedStreet(null);
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const { latitude, longitude } = position.coords;
+          const response = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&addressdetails=1`,
+            { headers: { 'Accept-Language': 'es' } }
+          );
+
+          if (!response.ok) throw new Error('Error al obtener la dirección');
+
+          const data = await response.json();
+          const road = data.address?.road || data.address?.pedestrian || data.address?.path || null;
+
+          if (!road) {
+            setGeoError('No se pudo determinar la calle. Intenta en otra ubicación.');
+            setGeoLoading(false);
+            return;
+          }
+
+          // Try to match with territory streets (case-insensitive, partial match)
+          const normalize = (str) => str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          const normalizedRoad = normalize(road);
+
+          const matchedStreet = streets.find(s => {
+            const normalizedName = normalize(s.nombre);
+            return normalizedName.includes(normalizedRoad) || normalizedRoad.includes(normalizedName);
+          });
+
+          setDetectedStreet({
+            name: road,
+            matched: !!matchedStreet,
+            matchedId: matchedStreet?.id || null,
+          });
+
+          // Auto-expand matched street
+          if (matchedStreet) {
+            setExpandedStreets(prev => {
+              const next = new Set(prev);
+              next.add(matchedStreet.id);
+              return next;
+            });
+          }
+        } catch (err) {
+          console.error('Geocoding error:', err);
+          setGeoError('Error al obtener la dirección.');
+        } finally {
+          setGeoLoading(false);
+        }
+      },
+      (err) => {
+        setGeoLoading(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setGeoError('Permiso de ubicación denegado.');
+        } else if (err.code === err.POSITION_UNAVAILABLE) {
+          setGeoError('Ubicación no disponible.');
+        } else {
+          setGeoError('No se pudo obtener tu ubicación.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
   };
 
   const totalNoPasar = streets.reduce((sum, s) => sum + (s.no_pasar?.length || 0), 0);
@@ -105,28 +184,114 @@ export default function TerritoryDetail() {
               {streets.length} {streets.length === 1 ? 'calle' : 'calles'} · {totalNoPasar} {totalNoPasar === 1 ? 'dirección' : 'direcciones'} No Pasar
             </p>
           </div>
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="btn btn-primary"
-            id="toggle-report-form"
-          >
-            {showForm ? (
-              <>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-                Cerrar
-              </>
-            ) : (
-              <>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-                Informar dirección
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Geolocation button */}
+            <button
+              onClick={handleGeolocate}
+              className="btn btn-secondary"
+              disabled={geoLoading}
+              id="geolocate-btn"
+              title="Detectar en qué calle estás"
+            >
+              {geoLoading ? (
+                <>
+                  <div className="spinner spinner-sm" style={{ borderTopColor: 'currentColor' }}></div>
+                  Buscando...
+                </>
+              ) : (
+                <>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  ¿En qué calle estoy?
+                </>
+              )}
+            </button>
+
+            {/* Report button */}
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="btn btn-primary"
+              id="toggle-report-form"
+            >
+              {showForm ? (
+                <>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                  Cerrar
+                </>
+              ) : (
+                <>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                  Informar dirección
+                </>
+              )}
+            </button>
+          </div>
         </div>
+
+        {/* Geolocation result */}
+        {detectedStreet && (
+          <div
+            className="mt-4 flex items-center gap-3 px-4 py-3 rounded-xl text-sm animate-fade-in"
+            style={detectedStreet.matched
+              ? { background: 'rgba(34, 197, 94, 0.1)', border: '1px solid rgba(34, 197, 94, 0.2)' }
+              : { background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.2)' }
+            }
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={detectedStreet.matched ? '#4ade80' : '#60a5fa'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+            <div className="flex-1">
+              <span style={{ color: detectedStreet.matched ? '#4ade80' : '#60a5fa' }}>
+                Estás en: <strong>{detectedStreet.name}</strong>
+              </span>
+              {detectedStreet.matched ? (
+                <span className="text-xs text-slate-400 ml-2">
+                  ✓ Coincide con este territorio
+                </span>
+              ) : (
+                <span className="text-xs text-slate-400 ml-2">
+                  — No coincide con las calles de este territorio
+                </span>
+              )}
+            </div>
+            <button
+              onClick={() => setDetectedStreet(null)}
+              className="p-1 rounded text-slate-500 hover:text-white transition-colors"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        )}
+
+        {/* Geolocation error */}
+        {geoError && (
+          <div
+            className="mt-4 flex items-center gap-3 px-4 py-3 rounded-xl text-sm animate-fade-in"
+            style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)', color: '#f87171' }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" />
+            </svg>
+            {geoError}
+            <button
+              onClick={() => setGeoError(null)}
+              className="ml-auto p-1 rounded text-slate-500 hover:text-white transition-colors"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Report Form (collapsible) */}
@@ -173,9 +338,17 @@ export default function TerritoryDetail() {
             {streets.map((street, i) => {
               const isExpanded = expandedStreets.has(street.id);
               const noPasarCount = street.no_pasar?.length || 0;
+              const isMatched = detectedStreet?.matchedId === street.id;
 
               return (
-                <div key={street.id} className="glass-card overflow-hidden animate-fade-in" style={{ animationDelay: `${i * 0.04}s` }}>
+                <div
+                  key={street.id}
+                  className="glass-card overflow-hidden animate-fade-in"
+                  style={{
+                    animationDelay: `${i * 0.04}s`,
+                    ...(isMatched ? { borderColor: 'rgba(34, 197, 94, 0.4)', boxShadow: '0 0 12px rgba(34, 197, 94, 0.15)' } : {}),
+                  }}
+                >
                   {/* Street header */}
                   <button
                     onClick={() => toggleStreet(street.id)}
@@ -190,6 +363,15 @@ export default function TerritoryDetail() {
                         <polyline points="9 18 15 12 9 6" />
                       </svg>
                       <span className="text-sm font-semibold text-white">{street.nombre}</span>
+                      {isMatched && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium"
+                          style={{ background: 'rgba(34, 197, 94, 0.15)', color: '#4ade80' }}>
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                          </svg>
+                          Estás aquí
+                        </span>
+                      )}
                     </div>
                     <span className={`badge text-xs ${noPasarCount > 0 ? 'badge-rejected' : ''}`}
                       style={noPasarCount === 0 ? { background: 'rgba(255,255,255,0.06)', color: '#64748b' } : {}}>

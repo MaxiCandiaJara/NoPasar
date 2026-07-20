@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
+import { useNavigate, Navigate, Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 
 export default function AdminLogin() {
@@ -116,6 +116,15 @@ export default function AdminLogin() {
         <p className="text-center text-xs text-slate-600 mt-6 m-0">
           Acceso restringido a administradores
         </p>
+
+        <div className="text-center mt-4">
+          <Link to="/" className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-slate-300 transition-colors no-underline">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+            Volver a territorios
+          </Link>
+        </div>
       </div>
     </div>
   );
